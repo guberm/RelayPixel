@@ -1,0 +1,30 @@
+services:
+  relay:
+    build: ./backend
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      RELAY_TOKEN: ${RELAY_TOKEN:?required}
+      PUBLIC_HOST: ${PUBLIC_HOST:?required}
+      ALLOW_PREFIX: ${ALLOW_PREFIX:-+1}
+      LOCAL_URL: ${LOCAL_URL:-http://host.docker.internal:8765}
+      PROFILE: ${PROFILE:-my-voice}
+      MODEL: ${MODEL:-mimvox}
+      LOCAL_TIMEOUT: ${LOCAL_TIMEOUT:-45}
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+  sample:
+    profiles: [gpu]
+    image: ${GPU_IMAGE:-relay-gpu:local}
+    gpus: all
+    volumes:
+      - ${SAMPLE_PATH:-./reference.wav}:/voice/reference.wav:ro
+      - ./backend/sample.py:/srv/sample.py:ro
+    environment:
+      ENGINE: ${ENGINE:-xtts}
+      SAMPLE: /voice/reference.wav
+      REFERENCE_TEXT: ${REFERENCE_TEXT:-}
+      RVC_MODEL: ${RVC_MODEL:-}
+    command: ["python","-m","uvicorn","sample:app","--app-dir","/srv","--host","0.0.0.0","--port","8765","--no-access-log"]

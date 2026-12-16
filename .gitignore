@@ -1,0 +1,13 @@
+.tools/
+.gradle/
+.kotlin/
+.venv/
+build/
+.idea/
+local.properties
+__pycache__/
+.pytest_cache/
+.env
+*.wav
+*.jks
+*.apk
