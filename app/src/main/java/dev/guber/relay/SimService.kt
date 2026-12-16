@@ -17,6 +17,7 @@ import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.concurrent.thread
 
 object SimUi {
@@ -43,6 +44,12 @@ class SimService:Service(),ServiceConnection {
     private val client=OkHttpClient.Builder().pingInterval(8,TimeUnit.SECONDS).followRedirects(false).build()
     private val args by lazy {SimUi.args(this)}
     private var overlay:ImageButton?=null
+    private var touchDownX=0f
+    private var touchDownY=0f
+    private var touchStartX=0
+    private var touchStartY=0
+    private var dragged=false
+    private val touchSlop by lazy {ViewConfiguration.get(this).scaledTouchSlop}
     @Volatile private var remote:ISimAudio?=null
     private var voice=false
     private var myLang="ru"
@@ -88,18 +95,52 @@ class SimService:Service(),ServiceConnection {
     private fun showOverlay(){
         if(!SimUi.running || !floatingVisible(am.mode,Settings.canDrawOverlays(this)))return
         if(overlay==null){
-            val density=resources.displayMetrics.density
-            val size=(56*density).toInt()
+            val metrics=resources.displayMetrics
+            val size=(56*metrics.density).toInt()
+            val stored=Vault(this)
+            val startX=stored.load("fab_x").toIntOrNull() ?: (metrics.widthPixels-size)
+            val startY=stored.load("fab_y").toIntOrNull() ?: ((metrics.heightPixels-size)/2)
+            val (posX,posY)=fabPosition(startX,startY,metrics.widthPixels,metrics.heightPixels,size)
+            val params=WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
+            params.gravity=Gravity.TOP or Gravity.START
+            params.x=posX;params.y=posY
             val b=ImageButton(this).apply {
                 setImageResource(R.drawable.relay_mark)
                 scaleType=ImageView.ScaleType.FIT_CENTER
                 setPadding(size/5,size/5,size/5,size/5)
-                setBackgroundResource(R.drawable.relay_fab)
                 setOnClickListener {toggle()}
+                setOnTouchListener {view,event->
+                    when(event.actionMasked){
+                        MotionEvent.ACTION_DOWN->{
+                            touchDownX=event.rawX;touchDownY=event.rawY
+                            touchStartX=params.x;touchStartY=params.y
+                            dragged=false;true
+                        }
+                        MotionEvent.ACTION_MOVE->{
+                            val dx=event.rawX-touchDownX;val dy=event.rawY-touchDownY
+                            if(!dragged && (abs(dx)>touchSlop || abs(dy)>touchSlop))dragged=true
+                            if(dragged){
+                                val screen=resources.displayMetrics
+                                val (x,y)=fabPosition(touchStartX+dx.toInt(),touchStartY+dy.toInt(),
+                                    screen.widthPixels,screen.heightPixels,size)
+                                params.x=x;params.y=y
+                                runCatching {wm.updateViewLayout(view,params)}
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                            if(dragged){
+                                stored.save("fab_x",params.x.toString())
+                                stored.save("fab_y",params.y.toString())
+                                dragged=false
+                            }else if(event.actionMasked==MotionEvent.ACTION_UP)view.performClick()
+                            true
+                        }
+                        else->false
+                    }
+                }
             }
-            val params=WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
-            params.gravity=Gravity.END or Gravity.CENTER_VERTICAL
             runCatching {wm.addView(b,params);overlay=b}
         }
         updateOverlay()
@@ -110,9 +151,10 @@ class SimService:Service(),ServiceConnection {
     }
     private fun updateOverlay(){
         overlay?.let {b->
-            b.setBackgroundResource(if(paused) R.drawable.relay_fab_paused else R.drawable.relay_fab)
-            b.contentDescription=getString(if(paused) R.string.sim_resume else R.string.sim_pause)
-            b.alpha=if(paused) 0.6f else 1f
+            val active=SimUi.live && !paused
+            b.setBackgroundResource(if(active) R.drawable.relay_fab else R.drawable.relay_fab_paused)
+            b.contentDescription=getString(if(active) R.string.sim_pause else R.string.sim_resume)
+            b.alpha=1f
         }
     }
     private fun bind(){

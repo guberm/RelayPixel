@@ -6,6 +6,10 @@ fun simAllowed(mode:Int, authorized:Boolean) = mode == 2 && authorized
 fun autoWatchAllowed(authorized:Boolean, notifications:Boolean) = authorized && notifications
 fun audioAllowed(mode:Int, paused:Boolean, authorized:Boolean, live:Boolean) = !paused && !live && simAllowed(mode, authorized)
 
+fun fabPosition(x:Int,y:Int,width:Int,height:Int,size:Int):Pair<Int,Int> {
+    return x.coerceIn(0,maxOf(0,width-size)) to y.coerceIn(0,maxOf(0,height-size))
+}
+
 fun simConfig(cfg:Map<String,String>, voice:Boolean, myLang:String, otherLang:String):Map<String,String> {
     val allowed=mutableSetOf("openai","deepgram","provider")
     if(cfg["provider"]!="cloud") allowed.add("local")
