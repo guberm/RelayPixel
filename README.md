@@ -10,6 +10,15 @@ Relay Pixel translates phone conversations between English and Russian. You hear
 
 > Tell the other person about translation, voice synthesis and cloud processing. Get consent before recording. Do not use the app for emergency calls, voice authentication or sensitive conversations. Live telephone routing and translation latency have not been verified.
 
+## Current SIM call (experimental, 0.3.0)
+
+The SIM tab attaches to an existing carrier call, not a VoIP call. This path does not use Twilio, dial a number or hang up. The other tabs still use Twilio. Use Shizuku v13 in ADB mode. A successful capability check is not proof of audible audio in either direction.
+
+1. Deploy the **updated** bridge with WSS `/sim` accessible only to your phone. `PUBLIC_HOST` is still required by Compose. Set a private `RELAY_TOKEN` of at least 32 characters. Save the bridge domain, Relay token, Deepgram and OpenAI keys in the app. For speech configure Mimvox or ElevenLabs. SIM never sends Twilio credentials.
+2. Open SIM, authorize Shizuku, microphone and notifications. Allow display over other apps for the floating pause button. Granted permissions are checked and disabled. Tap **Run SIM diagnostics**. This check does not access call audio.
+3. During a test call with a consenting participant, open SIM. Use captions with typed replies first. Enable voice only if everyone accepts that the original voice may also be audible. Confirm consent and start. Audio goes to the bridge and providers. No local SIM history or recording. Use the phone dialer for DTMF.
+4. Tap the floating SIM control to pause or resume. Pausing closes the audio session and WebSocket. Use the notification to reopen Relay Pixel or stop translation. Stop before switching, holding or merging calls: Android audio mode does not identify individual calls. Exiting in-call audio mode stops translation. Unsupported audio routing can result in silence. Verify the other end on a controlled call, not with a bank.
+
 ## How calls work
 
 | Mode | What you hear and see | What the other person hears |

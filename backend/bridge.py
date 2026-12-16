@@ -263,3 +263,77 @@ async def media(m: WebSocket, key: str):
                 break
     finally:
         s.done.set()
+
+
+class SimSession(Session):
+    async def send_audio(self, data):
+        await self.p.send_bytes(decode(data))
+
+
+@app.websocket("/sim")
+async def sim(p: WebSocket):
+    """Audio only. No telephone numbers, TwiML or call-control authority."""
+    token = os.getenv("RELAY_TOKEN", "")
+    if (
+        sessions
+        or len(token) < 32
+        or not secrets.compare_digest(
+            p.headers.get("authorization", ""), "Bearer " + token
+        )
+    ):
+        await p.close(code=1008)
+        return
+    sessions["sim"] = None
+    session = None
+    try:
+        await p.accept()
+        c = await asyncio.wait_for(p.receive_json(), 10)
+        if (
+            not isinstance(c, dict)
+            or c.get("mode") not in ("text", "voice")
+            or not all(c.get(k) for k in ("deepgram", "openai"))
+            or c.get("provider", "local") not in ("local", "auto", "cloud")
+            or set(c)
+            - {"deepgram", "openai", "provider", "local", "eleven", "voice", "mode"}
+        ):
+            raise ValueError()
+        session = SimSession(p, c)
+        await session.switch(c["mode"])
+        await p.send_json({"state": "live"})
+        while True:
+            msg = await asyncio.wait_for(p.receive(), 30)
+            if msg["type"] == "websocket.disconnect":
+                return
+            raw = msg.get("bytes")
+            if raw is not None:
+                if (
+                    len(raw) != 641
+                    or raw[0] not in (0, 1)
+                    or (raw[0] and session.mode != "voice")
+                ):
+                    raise ValueError()
+                session.feed("ru" if raw[0] else "en", raw[1:])
+            else:
+                command = json.loads(msg["text"])
+                if command.get("end"):
+                    break
+                text = command["text"].strip()
+                if (
+                    not text
+                    or len(text) > 1000
+                    or command.get("lang") not in ("ru", "en")
+                ):
+                    raise ValueError()
+                session.speech.put_nowait((text, command["lang"]))
+        await p.send_json({"state": "ended"})
+        await p.close()
+    except Exception:
+        with suppress(Exception):
+            await p.close(code=1008)
+    finally:
+        sessions.pop("sim", None)
+        if session:
+            jobs = list(session.jobs)
+            session.stop_jobs()
+            await asyncio.gather(*jobs, return_exceptions=True)
+            await session.h.aclose()

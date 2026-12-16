@@ -6,12 +6,14 @@ plugins {
 android {
     namespace="dev.guber.relay"
     compileSdk=35
-    defaultConfig { minSdk=34; targetSdk=35; versionCode=3; versionName="0.2.1" }
-    buildFeatures { compose=true }
+    defaultConfig { minSdk=34; targetSdk=35; versionCode=6; versionName="0.3.2" }
+    buildFeatures { compose=true; aidl=true }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_17; targetCompatibility=JavaVersion.VERSION_17 }
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.10.1")
