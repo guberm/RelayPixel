@@ -1,6 +1,7 @@
 package dev.guber.relay
 
 // Only Android MODE_IN_CALL, never MODE_IN_COMMUNICATION or call screening.
+fun floatingVisible(mode:Int, allowed:Boolean) = mode == 2 && allowed
 fun simAllowed(mode:Int, authorized:Boolean) = mode == 2 && authorized
 fun autoWatchAllowed(authorized:Boolean, notifications:Boolean) = authorized && notifications
 fun audioAllowed(mode:Int, paused:Boolean, authorized:Boolean, live:Boolean) = !paused && !live && simAllowed(mode, authorized)

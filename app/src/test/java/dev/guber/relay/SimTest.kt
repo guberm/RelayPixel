@@ -18,6 +18,12 @@ class SimTest {
             assertEquals(mode==2,audioAllowed(mode,false,true,false))
         }
     }
+    @Test fun floatingOnlyInCall() {
+        for (mode in -1..6) {
+            assertFalse(floatingVisible(mode,false))
+            assertEquals(mode==2,floatingVisible(mode,true))
+        }
+    }
     @Test fun credentials(){
         val base=listOf("auth","account","caller","token","deepgram","openai","provider","local","eleven","voice").associateWith { if(it=="provider")"local" else "test" }
         val text=simConfig(base,false,"ru","en")

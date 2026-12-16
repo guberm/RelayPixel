@@ -8,7 +8,8 @@ import android.media.AudioManager
 import android.os.*
 import android.provider.Settings
 import android.view.*
-import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
 import androidx.compose.runtime.*
 import okhttp3.*
 import okio.ByteString
@@ -41,7 +42,7 @@ class SimService:Service(),ServiceConnection {
     private val wm by lazy {getSystemService(WindowManager::class.java)}
     private val client=OkHttpClient.Builder().pingInterval(8,TimeUnit.SECONDS).followRedirects(false).build()
     private val args by lazy {SimUi.args(this)}
-    private var overlay:Button?=null
+    private var overlay:ImageButton?=null
     @Volatile private var remote:ISimAudio?=null
     private var voice=false
     private var myLang="ru"
@@ -65,6 +66,7 @@ class SimService:Service(),ServiceConnection {
     }
     private val changes=AudioManager.OnModeChangedListener { mode ->
         if(!SimUi.running)return@OnModeChangedListener
+        if(floatingVisible(mode,Settings.canDrawOverlays(this)))showOverlay() else hideOverlay()
         if(mode==AudioManager.MODE_IN_CALL)enterCall() else leaveCall()
     }
     override fun onBind(intent:Intent):IBinder?=null
@@ -80,8 +82,38 @@ class SimService:Service(),ServiceConnection {
     }
     private fun showStatus(message:String){
         SimUi.status=message
-        overlay?.text=when {paused -> "▶ SIM"; SimUi.live -> "Ⅱ SIM"; else -> "SIM"}
+        updateOverlay()
         nm.notify(42,notification())
+    }
+    private fun showOverlay(){
+        if(!SimUi.running || !floatingVisible(am.mode,Settings.canDrawOverlays(this)))return
+        if(overlay==null){
+            val density=resources.displayMetrics.density
+            val size=(56*density).toInt()
+            val b=ImageButton(this).apply {
+                setImageResource(R.drawable.relay_mark)
+                scaleType=ImageView.ScaleType.FIT_CENTER
+                setPadding(size/5,size/5,size/5,size/5)
+                setBackgroundResource(R.drawable.relay_fab)
+                setOnClickListener {toggle()}
+            }
+            val params=WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
+            params.gravity=Gravity.END or Gravity.CENTER_VERTICAL
+            runCatching {wm.addView(b,params);overlay=b}
+        }
+        updateOverlay()
+    }
+    private fun hideOverlay(){
+        hideOverlay()
+        overlay=null
+    }
+    private fun updateOverlay(){
+        overlay?.let {b->
+            b.setBackgroundResource(if(paused) R.drawable.relay_fab_paused else R.drawable.relay_fab)
+            b.contentDescription=getString(if(paused) R.string.sim_resume else R.string.sim_pause)
+            b.alpha=if(paused) 0.6f else 1f
+        }
     }
     private fun bind(){
         if(bound)return
@@ -92,13 +124,14 @@ class SimService:Service(),ServiceConnection {
         if(!SimUi.running || paused)return
         SimUi.waiting=false
         if(!simAllowed(am.mode,SimUi.authorized())){
-            showStatus(getString(R.string.sim_missing));return
+            paused=true;showStatus(getString(R.string.sim_missing));return
         }
         deadline=SystemClock.elapsedRealtime()+20000
         if(remote==null)bind() else connect()
     }
     private fun leaveCall(){
         if(!SimUi.running)return
+        hideOverlay()
         disconnect()
         paused=false
         deadline=0
@@ -111,7 +144,7 @@ class SimService:Service(),ServiceConnection {
         disconnect()
         deadline=0
         val message=(getString(reason)+" "+detail).trim()
-        if(auto && SimUi.running && am.mode==AudioManager.MODE_IN_CALL)showStatus(message)
+        if(auto && SimUi.running && am.mode==AudioManager.MODE_IN_CALL){paused=true;showStatus(message)}
         else if(auto && SimUi.running){SimUi.waiting=true;showStatus(message)}
         else stop(reason,detail)
     }
@@ -135,17 +168,10 @@ class SimService:Service(),ServiceConnection {
             SimUi.instance=this;SimUi.running=true;SimUi.caption="";SimUi.waiting=auto
             am.addOnModeChangedListener(mainExecutor,changes)
             handler.post(watcher)
-            if(Settings.canDrawOverlays(this)){
-                val b=Button(this).apply {text="SIM";setOnClickListener {toggle()}}
-                val params=WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
-                params.gravity=Gravity.END or Gravity.CENTER_VERTICAL
-                wm.addView(b,params);overlay=b
-            }
             bind()
             if(auto){
-                if(am.mode==AudioManager.MODE_IN_CALL)enterCall()
-            }else deadline=SystemClock.elapsedRealtime()+20000
+                if(am.mode==AudioManager.MODE_IN_CALL){showOverlay();enterCall()}
+            }else{showOverlay();deadline=SystemClock.elapsedRealtime()+20000}
         }catch(e:Exception){stop(R.string.sim_fail,e.javaClass.simpleName)}
         return START_NOT_STICKY
     }
@@ -156,7 +182,7 @@ class SimService:Service(),ServiceConnection {
     }
     override fun onServiceDisconnected(name:ComponentName){ if(!SimUi.running)return; remote=null;bound=false;fail(R.string.sim_fail,"Shizuku") }
     fun toggle(){
-        if(!SimUi.running || remote==null || (!paused && !SimUi.live))return
+        if(!SimUi.running || (!paused && !SimUi.live))return
         paused=!paused
         if(paused){disconnect();showStatus(getString(R.string.sim_resume))}else enterCall()
     }
