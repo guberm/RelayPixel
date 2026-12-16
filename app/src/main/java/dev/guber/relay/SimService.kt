@@ -21,6 +21,8 @@ import kotlin.concurrent.thread
 object SimUi {
     var running by mutableStateOf(false)
     var live by mutableStateOf(false)
+    var waiting by mutableStateOf(false)
+    var auto by mutableStateOf(false)
     var status by mutableStateOf("")
     var caption by mutableStateOf("")
     private var reference=java.lang.ref.WeakReference<SimService>(null)
@@ -42,23 +44,29 @@ class SimService:Service(),ServiceConnection {
     private var overlay:Button?=null
     @Volatile private var remote:ISimAudio?=null
     private var voice=false
-    private var consent=false
+    private var myLang="ru"
+    private var otherLang="en"
     private var bound=false
+    private var auto=false
+    private var deadline=0L
     var paused by mutableStateOf(false)
         private set
-    private var deadline=0L
     @Volatile private var socket:WebSocket?=null
     private val watcher=object:Runnable {
         override fun run(){
             if(!SimUi.running)return
-            if(!simAllowed(am.mode,consent,SimUi.authorized()) || !nm.areNotificationsEnabled()){
-                stop(R.string.sim_end);return
+            if(!nm.areNotificationsEnabled()){stop(R.string.sim_end);return}
+            if(!paused && !SimUi.live && deadline>0 && SystemClock.elapsedRealtime()>deadline){
+                deadline=0
+                fail(R.string.sim_fail)
             }
-            if(!paused && !SimUi.live && SystemClock.elapsedRealtime()>deadline){stop(R.string.sim_fail);return}
             handler.postDelayed(this,400)
         }
     }
-    private val changes=AudioManager.OnModeChangedListener { if(it!=AudioManager.MODE_IN_CALL) stop(R.string.sim_end) }
+    private val changes=AudioManager.OnModeChangedListener { mode ->
+        if(!SimUi.running)return@OnModeChangedListener
+        if(mode==AudioManager.MODE_IN_CALL)enterCall() else leaveCall()
+    }
     override fun onBind(intent:Intent):IBinder?=null
     private fun notification():Notification {
         val flags=PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -72,65 +80,107 @@ class SimService:Service(),ServiceConnection {
     }
     private fun showStatus(message:String){
         SimUi.status=message
-        overlay?.text=if(paused)"▶ SIM" else "Ⅱ SIM"
+        overlay?.text=when {paused -> "▶ SIM"; SimUi.live -> "Ⅱ SIM"; else -> "SIM"}
         nm.notify(42,notification())
     }
+    private fun bind(){
+        if(bound)return
+        try {bound=true;Shizuku.bindUserService(args,this)}
+        catch(e:Exception){bound=false;fail(R.string.sim_fail,e.javaClass.simpleName)}
+    }
+    private fun enterCall(){
+        if(!SimUi.running || paused)return
+        SimUi.waiting=false
+        if(!simAllowed(am.mode,SimUi.authorized())){
+            showStatus(getString(R.string.sim_missing));return
+        }
+        deadline=SystemClock.elapsedRealtime()+20000
+        if(remote==null)bind() else connect()
+    }
+    private fun leaveCall(){
+        if(!SimUi.running)return
+        disconnect()
+        paused=false
+        deadline=0
+        if(auto){
+            SimUi.waiting=true;SimUi.caption=""
+            showStatus(getString(R.string.sim_waiting))
+        }else stop(R.string.sim_end)
+    }
+    private fun fail(reason:Int=R.string.sim_fail,detail:String=""){
+        disconnect()
+        deadline=0
+        val message=(getString(reason)+" "+detail).trim()
+        if(auto && SimUi.running && am.mode==AudioManager.MODE_IN_CALL)showStatus(message)
+        else if(auto && SimUi.running){SimUi.waiting=true;showStatus(message)}
+        else stop(reason,detail)
+    }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
-        if(intent?.action!="start"){stop(R.string.sim_end);return START_NOT_STICKY}
+        if(intent?.action!="start"){
+            if(intent?.action=="stop")Vault(this).save("auto_start","0")
+            stop(R.string.sim_end);return START_NOT_STICKY
+        }
         if(SimUi.running)return START_NOT_STICKY
-        consent=intent.getBooleanExtra("consent",false)
-        voice=intent.getBooleanExtra("voice",false)
-        SimUi.status=getString(R.string.connecting)
+        voice=intent.getBooleanExtra("voice",true)
+        myLang=intent.getStringExtra("my_lang") ?: "ru"
+        otherLang=intent.getStringExtra("other_lang") ?: "en"
+        auto=intent.getBooleanExtra("auto",false)
+        SimUi.auto=auto
         nm.createNotificationChannel(NotificationChannel("sim","Relay Pixel SIM",NotificationManager.IMPORTANCE_LOW))
+        SimUi.status=getString(if(auto)R.string.sim_waiting else R.string.connecting)
         try {
             startForeground(42,notification())
-            check(simAllowed(am.mode,consent,SimUi.authorized()) && nm.areNotificationsEnabled())
-            SimUi.instance=this;SimUi.running=true;SimUi.caption=""
+            check(autoWatchAllowed(SimUi.authorized(),nm.areNotificationsEnabled()))
+            if(!auto)check(simAllowed(am.mode,SimUi.authorized()))
+            SimUi.instance=this;SimUi.running=true;SimUi.caption="";SimUi.waiting=auto
             am.addOnModeChangedListener(mainExecutor,changes)
-            deadline=SystemClock.elapsedRealtime()+20000
             handler.post(watcher)
             if(Settings.canDrawOverlays(this)){
-                val b=Button(this).apply {text="Ⅱ SIM";setOnClickListener {toggle()}}
+                val b=Button(this).apply {text="SIM";setOnClickListener {toggle()}}
                 val params=WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
                 params.gravity=Gravity.END or Gravity.CENTER_VERTICAL
                 wm.addView(b,params);overlay=b
             }
-            Shizuku.bindUserService(args,this);bound=true
+            bind()
+            if(auto){
+                if(am.mode==AudioManager.MODE_IN_CALL)enterCall()
+            }else deadline=SystemClock.elapsedRealtime()+20000
         }catch(e:Exception){stop(R.string.sim_fail,e.javaClass.simpleName)}
         return START_NOT_STICKY
     }
     override fun onServiceConnected(name:ComponentName,binder:IBinder){
         if(!SimUi.running)return
         remote=ISimAudio.Stub.asInterface(binder)
-        if(!paused)connect()
+        if(audioAllowed(am.mode,paused,SimUi.authorized(),SimUi.live))connect()
     }
-    override fun onServiceDisconnected(name:ComponentName){ stop(R.string.sim_fail,"Shizuku") }
+    override fun onServiceDisconnected(name:ComponentName){ if(!SimUi.running)return; remote=null;bound=false;fail(R.string.sim_fail,"Shizuku") }
     fun toggle(){
         if(!SimUi.running || remote==null || (!paused && !SimUi.live))return
         paused=!paused
-        if(paused){disconnect();showStatus(getString(R.string.sim_resume))}else connect()
+        if(paused){disconnect();showStatus(getString(R.string.sim_resume))}else enterCall()
     }
     private fun connect(){
         try {
-            check(simAllowed(am.mode,consent,SimUi.authorized()))
+            check(simAllowed(am.mode,SimUi.authorized()))
             val data=JSONObject(Vault(this).load("config"))
             val cfg=data.keys().asSequence().associateWith {data.getString(it)}
             val host=cfg.getValue("host")
             require(host.matches(Regex("[a-zA-Z0-9.-]+")))
             val request=Request.Builder().url("wss://$host/sim").header("Authorization","Bearer "+cfg.getValue("token")).build()
-            val payload=JSONObject(simConfig(cfg,voice)).toString()
+            val payload=JSONObject(simConfig(cfg,voice,myLang,otherLang)).toString()
             deadline=SystemClock.elapsedRealtime()+20000
             showStatus(getString(R.string.connecting))
             socket=client.newWebSocket(request,object:WebSocketListener(){
                 fun current(ws:WebSocket,action:()->Unit){handler.post {if(socket===ws)action()}}
                 override fun onOpen(webSocket:WebSocket,response:Response){current(webSocket){webSocket.send(payload)}}
                 override fun onMessage(webSocket:WebSocket,text:String){current(webSocket){
-                    val d=runCatching {JSONObject(text)}.getOrNull()?:return@current stop(R.string.sim_fail)
+                    val d=runCatching {JSONObject(text)}.getOrNull()?:return@current fail(R.string.sim_fail)
                     when {
                         d.optString("state")=="live" && !SimUi.live -> begin(webSocket)
-                        d.has("error") -> stop(R.string.sim_fail,d.optString("error").take(90))
+                        d.has("error") -> fail(R.string.sim_fail,d.optString("error").take(90))
                         d.has("partial") -> SimUi.caption=d.optString("partial")
+                        d.has("translated") -> SimUi.caption=d.optString("original")+"\n"+d.optString("translated")
                         d.has("en") -> SimUi.caption=d.optString("en")+"\n"+d.optString("ru")
                     }
                 }}
@@ -144,12 +194,12 @@ class SimService:Service(),ServiceConnection {
                             val n=audio.play(raw);check(n>=0 && SystemClock.elapsedRealtime()<limit)
                             if(n==0)Thread.sleep(5) else raw=raw.copyOfRange(n,raw.size)
                         }
-                    }catch(e:Exception){current(webSocket){stop(R.string.sim_fail,"TX: "+e.javaClass.simpleName)}}
+                    }catch(e:Exception){current(webSocket){fail(R.string.sim_fail,"TX: "+e.javaClass.simpleName)}}
                 }
-                override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){current(webSocket){stop(R.string.sim_fail,response?.code?.toString()?:t.javaClass.simpleName)}}
-                override fun onClosing(webSocket:WebSocket,code:Int,reason:String){current(webSocket){stop(R.string.sim_end)}}
+                override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){current(webSocket){fail(R.string.sim_fail,response?.code?.toString()?:t.javaClass.simpleName)}}
+                override fun onClosing(webSocket:WebSocket,code:Int,reason:String){current(webSocket){fail(R.string.sim_end)}}
             })
-        }catch(e:Exception){stop(R.string.sim_fail,e.javaClass.simpleName)}
+        }catch(e:Exception){fail(R.string.sim_fail,e.javaClass.simpleName)}
     }
     private fun begin(ws:WebSocket){
         val audio=remote?:return stop(R.string.sim_fail)
@@ -161,7 +211,7 @@ class SimService:Service(),ServiceConnection {
                     audio.open(voice)
                 }
                 if(socket!==ws)return@thread
-                handler.post {if(socket===ws){SimUi.live=true;showStatus(getString(if(voice)R.string.sim_voice else R.string.sim_text))}}
+                handler.post {if(socket===ws){SimUi.live=true;SimUi.waiting=false;deadline=0;showStatus(getString(if(voice)R.string.sim_voice else R.string.sim_text))}}
                 val frames=Array(if(voice)2 else 1){i->ByteArray(641).apply {this[0]=i.toByte()}}
                 val offsets=IntArray(frames.size){1}
                 var last=SystemClock.elapsedRealtime()
@@ -187,7 +237,7 @@ class SimService:Service(),ServiceConnection {
                     check(SystemClock.elapsedRealtime()-last<5000)
                     if(idle)Thread.sleep(10)
                 }
-            }catch(e:Exception){handler.post {if(socket===ws)stop(R.string.sim_fail,"RX: "+e.javaClass.simpleName)}}
+            }catch(e:Exception){handler.post {if(socket===ws)fail(R.string.sim_fail,"RX: "+e.javaClass.simpleName)}}
         }
     }
     fun speak(text:String,lang:String){if(SimUi.live)socket?.send(JSONObject().put("text",text).put("lang",lang).toString())}
@@ -197,12 +247,12 @@ class SimService:Service(),ServiceConnection {
     }
     fun stop(reason:Int=R.string.sim_end,detail:String=""){
         SimUi.status=(getString(reason)+" "+detail).trim()
-        SimUi.running=false;disconnect();stopSelf()
+        SimUi.running=false;SimUi.waiting=false;SimUi.auto=false;disconnect();stopSelf()
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
         runCatching {am.removeOnModeChangedListener(changes)}
-        SimUi.running=false;SimUi.instance=null;SimUi.caption=""
+        SimUi.running=false;SimUi.waiting=false;SimUi.auto=false;SimUi.instance=null;SimUi.caption=""
         disconnect()
         if(bound)runCatching {Shizuku.unbindUserService(args,this,true)}
         overlay?.let {runCatching {wm.removeView(it)}}

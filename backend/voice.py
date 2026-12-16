@@ -3,7 +3,7 @@ from typing import Protocol
 
 
 class Speaker(Protocol):
-    def stream(self, text): ...
+    def stream(self, text, language="en"): ...
 
 
 class Mimvox:
@@ -15,7 +15,7 @@ class Mimvox:
             else float(os.getenv("LOCAL_TIMEOUT", "45"))
         )
 
-    async def stream(self, text):
+    async def stream(self, text, language="en"):
         headers = (
             {"Authorization": "Bearer " + self.c["local"]}
             if self.c.get("local")
@@ -28,7 +28,7 @@ class Mimvox:
                 voice=os.getenv("PROFILE", "my-voice"),
                 model=os.getenv("MODEL", "mimvox"),
                 input=text,
-                language="en",
+                language=language,
                 response_format="pcm",
             ),
             timeout=self.timeout,
@@ -45,7 +45,7 @@ class Eleven:
     def __init__(self, h, c):
         self.h, self.c = h, c
 
-    async def stream(self, text):
+    async def stream(self, text, language="en"):
         v = self.c["voice"]
         if not re.fullmatch("[a-zA-Z0-9_-]+", v):
             raise ValueError("voice")
@@ -69,19 +69,19 @@ class VoiceCloneTTSProvider:
         )
         self.cloud = Eleven(h, c)
 
-    async def stream(self, text):
+    async def stream(self, text, language="en"):
         for line in re.split(r"(?<=[.!?;])\s+|\n+", text.strip()):
             if not line:
                 continue
             if self.mode != "cloud":
                 sent = False
                 try:
-                    async for audio in self.local.stream(line):
+                    async for audio in self.local.stream(line, language):
                         sent = True
                         yield audio
                     continue
                 except (httpx.HTTPError, ValueError):
                     if sent or self.mode != "auto":
                         raise
-            async for audio in self.cloud.stream(line):
+            async for audio in self.cloud.stream(line, language):
                 yield audio

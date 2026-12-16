@@ -54,7 +54,6 @@
     <string name="tts_error">Синтез или перевод</string>
     <string name="sim_title">Текущий SIM-звонок · Бета</string>
     <string name="sim_hint">Запускай во время обычного звонка. Звук передаётся твоему серверу и облачным сервисам. Без Twilio. Микрофон телефона не заглушается: собеседник может услышать и твою речь.</string>
-    <string name="sim_ack">Все участники согласны на перевод и синтез голоса</string>
     <string name="sim_setup">Разрешить Shizuku</string>
     <string name="sim_probe">Проверить Shizuku</string>
     <string name="sim_overlay">Доступ к плавающей кнопке</string>
@@ -68,11 +67,17 @@
     <string name="sim_pause">Пауза</string>
     <string name="sim_resume">Перевод на паузе. Нажми для продолжения</string>
     <string name="sim_text">SIM · Субтитры и ответы текстом</string>
-    <string name="sim_voice">SIM · Переводить и мою речь</string>
+    <string name="sim_voice">Переводить мой голос</string>
     <string name="sim_keys">Сначала сохрани в настройках домен моста, токен Relay, ключи Deepgram и OpenAI. Для Облака и Авто нужны ещё ключ и Voice ID ElevenLabs.</string>
     <string name="sim_access">Сначала разреши микрофон и уведомления</string>
     <string name="sim_ready">Разрешения получены</string>
     <string name="sim_help">Нажми плавающую кнопку SIM для паузы или продолжения. Открой уведомление для субтитров и ответов. Останови перевод перед переключением звонков.</string>
     <string name="sim_granted">Доступ к Shizuku</string>
     <string name="sim_diagnostic">Диагностика SIM</string>
+    <string name="sim_my_lang">Моя речь</string>
+    <string name="sim_other_lang">Собеседник</string>
+    <string name="dir_ru_en">Русский → English</string>
+    <string name="dir_en_ru">English → Русский</string>
+    <string name="sim_auto">Запускать автоматически при звонке</string>
+    <string name="sim_waiting">Ожидание звонка</string>
 </resources>

@@ -1,11 +1,18 @@
 package dev.guber.relay
 
 // Only Android MODE_IN_CALL, never MODE_IN_COMMUNICATION or call screening.
-fun simAllowed(mode:Int, consent:Boolean, authorized:Boolean) = mode == 2 && consent && authorized
+fun simAllowed(mode:Int, authorized:Boolean) = mode == 2 && authorized
+fun autoWatchAllowed(authorized:Boolean, notifications:Boolean) = authorized && notifications
+fun audioAllowed(mode:Int, paused:Boolean, authorized:Boolean, live:Boolean) = !paused && !live && simAllowed(mode, authorized)
 
-fun simConfig(cfg:Map<String,String>, voice:Boolean):Map<String,String> {
+fun simConfig(cfg:Map<String,String>, voice:Boolean, myLang:String, otherLang:String):Map<String,String> {
     val allowed=mutableSetOf("openai","deepgram","provider")
     if(cfg["provider"]!="cloud") allowed.add("local")
-    if(cfg["provider"] in listOf("cloud","auto")) allowed.addAll(listOf("eleven","voice"))
-    return cfg.filterKeys { it in allowed } + ("mode" to if(voice) "voice" else "text")
+    if(cfg["provider"] in listOf("cloud","auto")) allowed.addAll(setOf("eleven","voice"))
+    val languages=setOf("en","ru")
+    return cfg.filterKeys { it in allowed } + mapOf(
+        "mode" to if(voice) "voice" else "text",
+        "my_lang" to myLang.takeIf { it in languages }.orEmpty().ifEmpty { "ru" },
+        "other_lang" to otherLang.takeIf { it in languages }.orEmpty().ifEmpty { "en" }
+    )
 }

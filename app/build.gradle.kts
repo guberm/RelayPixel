@@ -6,7 +6,7 @@ plugins {
 android {
     namespace="dev.guber.relay"
     compileSdk=35
-    defaultConfig { minSdk=34; targetSdk=35; versionCode=6; versionName="0.3.2" }
+    defaultConfig { minSdk=34; targetSdk=35; versionCode=10; versionName="0.3.6" }
     buildFeatures { compose=true; aidl=true }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_17; targetCompatibility=JavaVersion.VERSION_17 }
 }

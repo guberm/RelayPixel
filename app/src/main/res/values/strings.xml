@@ -56,7 +56,6 @@
     <string name="russian" translatable="false">Русский</string>
     <string name="sim_title">Current SIM call · Beta</string>
     <string name="sim_hint">Start during a regular phone call. Audio goes to your server and cloud providers. No Twilio. Phone audio is not muted: the other person may hear your original voice too.</string>
-    <string name="sim_ack">Everyone agrees to translation and voice synthesis</string>
     <string name="sim_setup">Grant Shizuku access</string>
     <string name="sim_probe">Check Shizuku</string>
     <string name="sim_overlay">Floating button permission</string>
@@ -70,11 +69,17 @@
     <string name="sim_pause">Pause translation</string>
     <string name="sim_resume">Translation paused. Tap to resume</string>
     <string name="sim_text">SIM · Captions and typed replies</string>
-    <string name="sim_voice">SIM · Translate my speech too</string>
+    <string name="sim_voice">Translate my voice</string>
     <string name="sim_keys">Save your bridge domain, Relay token, Deepgram and OpenAI keys in Settings first. Cloud and Auto also need an ElevenLabs key and voice ID.</string>
     <string name="sim_access">Allow microphone and notifications first</string>
     <string name="sim_ready">Permissions granted</string>
     <string name="sim_help">To pause or resume, tap the floating SIM button. Open the notification for captions and replies. Stop before switching calls.</string>
     <string name="sim_granted">Shizuku access</string>
     <string name="sim_diagnostic">Run SIM diagnostics</string>
+    <string name="sim_my_lang">My voice</string>
+    <string name="sim_other_lang">Other caller</string>
+    <string name="dir_ru_en">Russian → English</string>
+    <string name="dir_en_ru">English → Russian</string>
+    <string name="sim_auto">Start automatically on a call</string>
+    <string name="sim_waiting">Waiting for a call</string>
 </resources>

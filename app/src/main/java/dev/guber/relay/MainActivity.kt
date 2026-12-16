@@ -11,6 +11,7 @@ import android.app.LocaleManager
 import android.os.LocaleList
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
@@ -67,6 +68,7 @@ class MainActivity:ComponentActivity(){
         Shizuku.addBinderDeadListener(shizukuDisconnected)
         window.addFlags(FLAG_SECURE or FLAG_KEEP_SCREEN_ON)
         vault=Vault(this)
+        SimUi.auto=vault.load("auto_start")=="1"
         history=vault.load("history")
         val saved=JSONObject(vault.load("config").ifEmpty {"{}"})
         if(cfg.isEmpty()) {
@@ -83,6 +85,7 @@ class MainActivity:ComponentActivity(){
                     isAppearanceLightNavigationBars=!dark
                 }
             }
+            if(SimUi.auto && !SimUi.running && simAuthorized && audioGranted)LaunchedEffect(Unit){startAuto()}
             MaterialTheme(colorScheme=colors){ Surface(Modifier.fillMaxSize()){ Screen() } }
         }
     }
@@ -190,7 +193,7 @@ class MainActivity:ComponentActivity(){
     }
 
     @Composable private fun CheckRow(checked:Boolean,label:Int,change:(Boolean)->Unit){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().clickable {change(!checked)},verticalAlignment=Alignment.CenterVertically){
             Checkbox(checked,change)
             Text(stringResource(label),Modifier.weight(1f),textAlign=TextAlign.Start)
         }
@@ -218,10 +221,21 @@ class MainActivity:ComponentActivity(){
             window.decorView.postDelayed({if(probing){endProbe();SimUi.status=getString(R.string.sim_fail)}},10000)
         }.onFailure {probing=false;SimUi.status=getString(R.string.sim_missing)}
     }
-    private fun launchSim(voice:Boolean,consent:Boolean){
+    private fun startAuto(voice:Boolean=true,myLang:String="ru",otherLang:String="en"){
+        if(SimUi.running || probing)return
+        refreshPermissions()
+        if(!SimUi.authorized()){SimUi.status=getString(R.string.sim_missing);return}
+        if(!audioGranted){SimUi.status=getString(R.string.sim_access);return}
+        runCatching {startForegroundService(android.content.Intent(this,SimService::class.java).setAction("start")
+            .putExtra("auto",true).putExtra("voice",voice).putExtra("my_lang",myLang).putExtra("other_lang",otherLang))}
+            .onFailure {SimUi.status=getString(R.string.sim_fail)}
+    }
+
+    private fun launchSim(voice:Boolean,myLang:String,otherLang:String){
+        vault.save("auto_start","0");SimUi.auto=false
         val mode=getSystemService(android.media.AudioManager::class.java).mode
         if(mode!=android.media.AudioManager.MODE_IN_CALL){SimUi.status=getString(R.string.sim_inactive);return}
-        if(!simAllowed(mode,consent,SimUi.authorized())){SimUi.status=getString(R.string.sim_missing);return}
+        if(!simAllowed(mode,SimUi.authorized())){SimUi.status=getString(R.string.sim_missing);return}
         if(!hasSimPermissions()){SimUi.status=getString(R.string.sim_access);return}
         val saved=JSONObject(vault.load("config").ifEmpty {"{}"})
         val required=mutableListOf("host","token","deepgram","openai")
@@ -231,19 +245,19 @@ class MainActivity:ComponentActivity(){
         }
         if(probing)return
         runCatching {startForegroundService(android.content.Intent(this,SimService::class.java)
-            .setAction("start").putExtra("voice",voice).putExtra("consent",consent))}
+            .setAction("start").putExtra("voice",voice).putExtra("my_lang",myLang).putExtra("other_lang",otherLang))}
             .onFailure {SimUi.status=getString(R.string.sim_fail)}
     }
     @Composable private fun SimPanel(){
-        var consent by remember {mutableStateOf(false)}
-        var voice by remember {mutableStateOf(false)}
+        var voice by remember {mutableStateOf(true)}
+        var myLang by remember {mutableStateOf("ru")}
+        var otherLang by remember {mutableStateOf("en")}
         var text by remember {mutableStateOf("")}
         var english by remember {mutableStateOf(false)}
-        LaunchedEffect(SimUi.running){consent=false}
         Text(stringResource(R.string.sim_title),style=MaterialTheme.typography.titleLarge)
         if(SimUi.status.isNotEmpty())Text(SimUi.status,color=MaterialTheme.colorScheme.primary)
         if(SimUi.running){
-            Button({SimUi.instance?.stop()}){Text(stringResource(R.string.sim_stop))}
+            Button({vault.save("auto_start","0");SimUi.auto=false;SimUi.instance?.stop()}){Text(stringResource(R.string.sim_stop))}
             val paused=SimUi.instance?.paused==true
             OutlinedButton({SimUi.instance?.toggle()},enabled=paused || SimUi.live){Text(stringResource(if(paused)R.string.sim_resume else R.string.sim_pause))}
             Text(SimUi.caption,fontSize=21.sp,lineHeight=26.sp)
@@ -265,8 +279,25 @@ class MainActivity:ComponentActivity(){
                 startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:$packageName")))
             }
             CheckRow(voice,R.string.sim_voice){voice=it}
-            CheckRow(consent,R.string.sim_ack){consent=it}
-            Button({launchSim(voice,consent);consent=false},enabled=consent && !probing){Text(stringResource(R.string.sim_start))}
+            Text(stringResource(R.string.sim_my_lang),style=MaterialTheme.typography.titleSmall)
+            Choices(myLang,listOf("ru" to R.string.dir_ru_en,"en" to R.string.dir_en_ru)){myLang=it}
+            Text(stringResource(R.string.sim_other_lang),style=MaterialTheme.typography.titleSmall)
+            Choices(otherLang,listOf("en" to R.string.dir_en_ru,"ru" to R.string.dir_ru_en)){otherLang=it}
+            CheckRow(SimUi.auto,R.string.sim_auto){ enabled ->
+                if(enabled){
+                    refreshPermissions()
+                    if(!SimUi.authorized()){SimUi.status=getString(R.string.sim_missing)}
+                    else if(!hasSimPermissions()){SimUi.status=getString(R.string.sim_access)}
+                    else {
+                        vault.save("auto_start","1");SimUi.auto=true
+                        startAuto(voice,myLang,otherLang)
+                    }
+                }else{
+                    vault.save("auto_start","0");SimUi.auto=false
+                    SimUi.instance?.stop()
+                }
+            }
+            Button({launchSim(voice,myLang,otherLang)},enabled=!probing){Text(stringResource(R.string.sim_start))}
             Text(stringResource(R.string.sim_help))
             if(simAuthorized) TextButton({probeSim()},enabled=!probing){Text(stringResource(R.string.sim_diagnostic))}
         }

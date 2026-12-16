@@ -56,6 +56,8 @@ class Session(Call):
     def __init__(self, p, c):
         self.p, self.c = p, c
         self.mode = c["mode"]
+        self.my_lang = c.get("my_lang", "ru")
+        self.other_lang = c.get("other_lang", "en")
         self.done = asyncio.Event()
         self.ready = asyncio.Event()
         self.jobs = []
@@ -85,19 +87,19 @@ class Session(Call):
         self.stop_jobs()
         self.mode = mode
         self.speech = asyncio.Queue(12)
-        self.buffers = {k: asyncio.Queue(120) for k in ["en", "ru"]}
+        self.buffers = {k: asyncio.Queue(120) for k in ["other", "me"]}
         if mode != "ivr":
             from translate import listen, speak
 
             self.jobs = [
                 asyncio.create_task(speak(self)),
-                asyncio.create_task(listen(self, "en")),
+                asyncio.create_task(listen(self, "other")),
             ]
             if mode == "voice":
-                self.jobs.append(asyncio.create_task(listen(self, "ru")))
+                self.jobs.append(asyncio.create_task(listen(self, "me")))
 
-    def feed(self, lang, raw):
-        q = self.buffers[lang]
+    def feed(self, channel, raw):
+        q = self.buffers[channel]
         if q.full():
             q.get_nowait()
         q.put_nowait(raw)
@@ -113,7 +115,7 @@ class Session(Call):
                     if self.mode == "ivr":
                         await self.send_audio(encode(raw, 16000))
                     elif self.mode == "voice":
-                        self.feed("ru", raw)
+                        self.feed("me", raw)
                 continue
             d = json.loads(e["text"])
             if d.get("end"):
@@ -164,6 +166,10 @@ async def phone(p: WebSocket):
             raise ValueError()
         if c["mode"] not in ("voice", "text", "ivr"):
             raise ValueError()
+        for k, default in (("my_lang", "ru"), ("other_lang", "en")):
+            c.setdefault(k, default)
+            if c[k] not in ("en", "ru"):
+                raise ValueError()
         s = sessions[key] = Session(p, c)
         xml = f'<Response><Connect><Stream url="wss://{host}/media/{key}"/></Connect></Response>'
         c["sid"] = await rest(
@@ -257,7 +263,7 @@ async def media(m: WebSocket, key: str):
             elif d["event"] == "media" and s.phase == "live":
                 raw = decode(base64.b64decode(d["media"]["payload"], validate=True))
                 if s.mode != "ivr":
-                    s.feed("en", raw)
+                    s.feed("other", raw)
                 await s.p.send_bytes(raw)
             elif d["event"] == "stop":
                 break
@@ -294,9 +300,23 @@ async def sim(p: WebSocket):
             or not all(c.get(k) for k in ("deepgram", "openai"))
             or c.get("provider", "local") not in ("local", "auto", "cloud")
             or set(c)
-            - {"deepgram", "openai", "provider", "local", "eleven", "voice", "mode"}
+            - {
+                "deepgram",
+                "openai",
+                "provider",
+                "local",
+                "eleven",
+                "voice",
+                "mode",
+                "my_lang",
+                "other_lang",
+            }
         ):
             raise ValueError()
+        for k, default in (("my_lang", "ru"), ("other_lang", "en")):
+            c.setdefault(k, default)
+            if c[k] not in ("en", "ru"):
+                raise ValueError()
         session = SimSession(p, c)
         await session.switch(c["mode"])
         await p.send_json({"state": "live"})
@@ -312,7 +332,7 @@ async def sim(p: WebSocket):
                     or (raw[0] and session.mode != "voice")
                 ):
                     raise ValueError()
-                session.feed("ru" if raw[0] else "en", raw[1:])
+                session.feed("me" if raw[0] else "other", raw[1:])
             else:
                 command = json.loads(msg["text"])
                 if command.get("end"):
