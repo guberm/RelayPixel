@@ -1,16 +1,30 @@
-# Relay Pixel | русский ⇄ English
+<img src="docs/relay-pixel.svg" alt="Relay Pixel" width="88" height="88">
 
-Инженерная версия, не готовая к реальным конфиденциальным звонкам. Один владелец, один активный звонок, одно приложение на экране. Обычная телефония только на стороне адресата. Нужны интернет и оплачиваемый Twilio. Нет SIM-инъекции, root, Shizuku, Firebase, трекеров. Нет поддержки экстренных номеров. Не использовать синтез для голосовой идентификации. Предупредите человека о синтезе, переводе и обработке аудио; перед записью получите согласие.
+# Relay Pixel
 
-## Маршруты
+**English** · [Русский](README.ru.md)
 
-- Pixel → WSS /phone → FastAPI → REST Calls (Twilio) → PSTN. Twilio получает inline TwiML Connect/Stream, открывает WSS /media/{random}. Подпись Twilio и CallSid проверяются. Входящая речь: μ-law 8000 → PCM16 LE mono 16000 → Android AudioTrack; копия → Deepgram Nova-3 EN → OpenAI Chat Completions → русские субтитры. Промежуточные гипотезы оригинала, перевод по финальным фрагментам. Нет русской озвучки, выбран вариант субтитров.
-- В голосовом режиме AudioRecord отдаёт кадры по 640 байт (20 мс), затем Deepgram RU → OpenAI EN → голос → μ-law. Текст EN минует перевод. local и auto обрабатывают фразы последовательно. У Mimvox HTTP ответ после синтеза фразы целиком; ElevenLabs Flash v2.5 отдаёт ulaw_8000 потоком. Нет гарантий задержки или точности. IVR отключает ASR, останавливает очереди, оставляет оригинал и клавиши. Микрофон напрямую только после явного включения. dtmf.digits уходит в текущий StreamSid, без перезапуска звонка. Не вводите PIN или одноразовые коды.
-- Android Keystore AES-GCM защищает конфигурацию и историю на диске. При звонке ключи расшифровываются и передаются по TLS в память доверенного сервера. Это не сквозное шифрование. Постоянного хранилища ключей провайдеров на мосту нет. Отдельный секрет допуска RELAY_TOKEN нужен на обоих концах. Облачные сервисы имеют собственные политики хранения; local относится только к голосу. Даже при local используются Twilio, Deepgram и OpenAI. Mimvox может писать текст в собственный engine.log. Проверьте журналы, swap и резервные копии. Не включайте запись трафика, body logging, debug или дампы среды.
+Relay Pixel translates phone conversations between English and Russian. You hear the original English audio and read Russian captions. Speak Russian or type a reply, and the person on the other end hears synthesized English in your voice. They answer a normal phone call and do not need an app.
 
-## 1. Сервер
+**Test build for Android 14 and later.** You need a self-hosted bridge and paid provider accounts. Installing the APK alone does not enable calling. The app uses Twilio rather than injecting audio into a SIM call. No root access is required.
 
-1. Linux VPS с Docker Engine и Compose v2, DNS A/AAAA для своего домена, TCP 443 и 80 для сертификата. Оставьте 8080 только на loopback. Не публикуйте 8765. Установите Caddy на хост. В корне репозитория создайте `.env` с правами 600. Пример, значения заменить:
+> Tell the other person about translation, voice synthesis and cloud processing. Get consent before recording. Do not use the app for emergency calls, voice authentication or sensitive conversations. Live telephone routing and translation latency have not been verified.
+
+## How calls work
+
+| Mode | What you hear and see | What the other person hears |
+| --- | --- | --- |
+| Captions | Original English audio, English text and Russian translation | Typed replies or saved phrases, spoken in English. The microphone stays off. |
+| Voice | The same audio and captions | Your Russian speech translated into English after you enable the microphone. |
+| IVR | Original audio and a telephone keypad, without speech recognition | DTMF keys and, only if enabled, your microphone without translation. |
+
+The phone connects to `/phone` over WSS. FastAPI creates a Twilio call with inline TwiML. Twilio opens a bidirectional stream to `/media/{random}`. The bridge checks the signature and call SID. It converts 8 kHz G.711 μ-law to 16 kHz mono PCM for playback and Deepgram Nova-3. OpenAI translates finalized text. Typed English bypasses translation. The selected voice provider returns audio for the same stream. DTMF uses `dtmf.digits` without restarting the call.
+
+## 1. Deploy the bridge
+
+Use a Linux server with Docker Engine, Compose v2, Caddy and a domain pointing to the server. Allow HTTPS and certificate validation on TCP 443 and 80. Keep port 8080 on loopback and never expose the voice service on port 8765 to the internet.
+
+Create `.env` in the repository root with permissions `600`. Generate the shared access secret locally with `openssl rand -hex 32`. Replace the example hostname and token. For the first test, restrict `ALLOW_PREFIX` to a complete phone number that you control.
 
 ```ini
 PUBLIC_HOST=relay.example.org
@@ -22,9 +36,17 @@ MODEL=mimvox
 LOCAL_TIMEOUT=45
 ```
 
-Сгенерируйте отдельный токен с `openssl rand -hex 32` в приватном терминале. Для первого запуска сузьте ALLOW_PREFIX до полного собственного тестового номера. Список через запятую без пробелов. Ограничьте направления и расходы также в Twilio. Запуск из корня: `docker compose config --quiet && docker compose up -d --build relay`, проверка `docker compose ps`. Один worker обязателен: сессии в RAM. Не перезапускайте во время разговора. Для остановки после звонка `docker compose down`.
+`ALLOW_PREFIX` accepts comma-separated prefixes without spaces. Set geographic and spending limits in Twilio as well. Run from the repository root:
 
-2. Блок Caddyfile (замените домен на PUBLIC_HOST, без префикса пути):
+```sh
+docker compose config --quiet
+docker compose up -d --build relay
+docker compose ps
+```
+
+Use one worker because the single active call is held in memory. Do not restart during a call. After hanging up, `docker compose down` stops the bridge.
+
+Add this site to the host Caddyfile, using the same domain as `PUBLIC_HOST`:
 
 ```caddy
 relay.example.org {
@@ -32,26 +54,69 @@ relay.example.org {
 }
 ```
 
-Проверить `caddy validate --config /etc/caddy/Caddyfile`, применить штатной перезагрузкой конфигурации. Не меняйте URL, Upgrade или X-Twilio-Signature. `/` возвращает 404 намеренно. Не включайте access logs с полным путём. Ограничьте /phone своей сетью, оставьте /media/* доступным Twilio. Без валидного токена /phone должен отклонить WebSocket.
+Run `caddy validate --config /etc/caddy/Caddyfile` before reloading Caddy. Preserve the original path, WebSocket upgrade and `X-Twilio-Signature` header. Restrict `/phone` to your network if possible, but keep `/media/*` reachable by Twilio. A request to `/` returns 404 by design. Requests to `/phone` without a valid token must fail.
 
-3. Вариант без Docker для локальной проверки с Python 3.12 (audioop удалён в 3.13): `cd backend`, создайте venv, `python -m pip install -r requirements.txt pytest`, `python -m pytest -q`, экспортируйте переменные окружения вручную (.env читает Compose, не Python), `python -m uvicorn bridge:app --host 127.0.0.1 --port 8080 --no-access-log --ws websockets --ws-max-size 65536`. Для PSTN всё равно нужен публичный TLS.
+### Local development without Docker
 
-## 2. Свой голос
+Use Python 3.12 because `audioop` was removed in 3.13. In an activated virtual environment, export the configuration above in your shell. The Python server does not load `.env` automatically.
 
-- Mimvox: выберите английский профиль с вашим чистым reference.wav, проверьте произношение внутри Mimvox. Для нового профиля импортируйте запись одного говорящего без музыки и других голосов, укажите en, сохраните ID в PROFILE. На проверенном Windows ПК профиль `my-voice`, язык en. С закрытым GUI запустите `mimvox-server.exe --bind 127.0.0.1:8765 --require-token` или включите встроенный API. Получите токен локально через интерфейс Mimvox, введите только в приложении. Проверьте `/health`, `/v1/audio/voices`, `/v1/models` с Bearer. Первая загрузка может дать 503. Прогрейте модель заранее. `MODEL=omnivoice` выбирает её явно. Для Python на том же хосте задайте `LOCAL_URL=http://127.0.0.1:8765`. Для VPS нужен приватный защищённый маршрут к движку, например VPN и TLS-прокси с проверкой токена. host.docker.internal не указывает на удалённый Windows и не делает loopback доступным из Linux Docker. Не открывайте движок в интернет.
-- Вместо Mimvox: `backend/sample.py` в отдельном окружении GPU с совместимыми PyTorch, CUDA, fastapi, uvicorn, numpy, scipy, soundfile и **одним** из `coqui-tts`, `f5-tts`. Заранее установите веса по лицензии модели. Задайте `ENGINE=xtts` или `ENGINE=f5`, `SAMPLE=/absolute/path/reference.wav`, для F5 `REFERENCE_TEXT` с точным английским текстом записи, опционально `SAMPLE_TOKEN`. Запустите `python -m uvicorn sample:app --app-dir backend --host 127.0.0.1 --port 8765 --no-access-log`. Модель загружается по первому запросу и кешируется. PolGen-RVC опционален после синтеза: нужен совместимый checkout Bebra777228/PolGen-RVC в PYTHONPATH, рабочая папка этого checkout, веса и RVC_MODEL с именем обученной модели. WAV сам по себе не модель RVC. Не загружайте недоверенные веса.
-- Compose с уже подготовленным GPU-образом: `GPU_IMAGE` с этими зависимостями и весами, `SAMPLE_PATH` абсолютный путь на хосте, `LOCAL_URL=http://sample:8765`, `ENGINE`, для F5 `REFERENCE_TEXT`; `docker compose --profile gpu up -d --build`. Нужны NVIDIA Container Toolkit и Compose с поддержкой gpus. Образ GPU не входит в репозиторий. Не подключайте посторонние контейнеры к этой сети.
-- ElevenLabs: при согласии на загрузку собственного образца откройте Voices → Add a voice → Instant Voice Clone, добавьте тот же WAV, подтвердите права. Скопируйте Voice ID и ограниченный TTS API key в настройки телефона. `cloud` идёт сразу в ElevenLabs, `auto` пробует local с HTTP-таймаутом 0,75 с и при ошибке до первых байтов передаёт фразу в облако. `local` никогда не использует ElevenLabs. Не считайте таймаут замером end-to-end.
+```sh
+cd backend
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
+python -m uvicorn bridge:app --host 127.0.0.1 --port 8080 --no-access-log --ws websockets --ws-max-size 65536
+```
 
-## 3. Телефония и Pixel
+Twilio still needs a publicly reachable TLS endpoint for a real call.
 
-1. В Twilio Console создайте отдельный subaccount, выберите Voice-capable номер либо подтвердите свой номер в Verified Caller IDs. Разрешите только нужные страны в Voice Geographic Permissions. Trial может ограничить адресатов. Доступ к 1-800 зависит от маршрута, страны и политики получателя. Входящий webhook номера не нужен. Используйте Account SID и Auth Token этого же аккаунта. Создайте ключи Deepgram для streaming и OpenAI для gpt-4o-mini. Не помещайте их в Git или APK.
-2. JDK 17, Android Studio SDK Manager → Android SDK Platform 35, Build-Tools 35.0.0, Platform-Tools. Прочтите условия Google и подтвердите при согласии. Укажите SDK через ANDROID_HOME или `sdk.dir=C:/Users/guber/AppData/Local/Android/Sdk` в local.properties. В корне `./gradlew test lintDebug assembleDebug` (PowerShell: `.\gradlew.bat test lintDebug assembleDebug`). Ожидаемый файл `app/build/outputs/apk/debug/app-debug.apk`. В APK есть AndroidX graphics.path с поддержкой arm64-v8a, универсальный APK, minSdk 34. Это не подтверждение совместимости на Android 14-17.
-3. Pixel: Настройки → О телефоне → 7 нажатий на номер сборки → Система → Для разработчиков → Отладка по USB. Подключите кабель, разрешите ПК. `adb devices -l`, убедитесь, что выбран правильный Pixel, `adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk`. После установки выключите отладку. Не распространяйте debug APK.
-4. Relay Pixel → Настройки → введите домен без схемы, Relay token, Caller ID E.164, ключи, режим TTS и пресеты через `|` → Сохранить. Звонок начинается с отключённым микрофоном. Для перевода: Голос → Включить перевод с микрофона → разрешить микрофон. Для текста выберите RU/EN и нажмите Озвучить. IVR → клавиши → Субтитры. При смене режима микрофон включайте заново. Подключите Pixel Buds в Android заранее, затем Buds или Динамик. Не сворачивайте и не поворачивайте приложение: нет фонового сервиса, onStop глушит микрофон, уничтожение Activity завершает звонок. История сохраняет финальные реплики перевода, не IVR. Итоги опционально по последним 30 тысячам символов. Запись, если разрешена, хранится у Twilio, включая IVR.
+## 2. Choose a voice
 
-## Приёмка на контролируемом номере
+Use only a voice you have the right to clone. Never commit recordings, API keys, signing keys or `.env` files.
 
-Сначала собственный тестовый номер и согласие участника, не банк. Проверьте Caller ID, ответ, занято, отсутствие ответа, разрыв сети, завершение с обеих сторон и статус Completed/конечный в Twilio Call Logs. При сбое вручную завершите активный вызов в Twilio; сервер задаёт лимит 3600 с. Проверьте распознавание всех 12 клавиш на IVR, отсутствие утечки прямой речи в text/voice, смену Buds/динамика, эхо, длинные реплики, числа, прерывание синтеза, очистку истории. Сверяйте речь на принимающем конце. Замерьте отдельно конец фразы → финал ASR → перевод → первый байт TTS → слышимый звук на другом телефоне, холодный и прогретый режимы. Тесты с подменёнными провайдерами не доказывают работу линии.
+- **Local** sends speech synthesis requests only to `LOCAL_URL`. It does not make transcription or translation local.
+- **Cloud** streams `ulaw_8000` from ElevenLabs Flash v2.5. In ElevenLabs, open **Voices → Add a voice → Instant Voice Clone**, upload your own recording, confirm the rights and copy the voice ID and a restricted TTS key into the app.
+- **Auto** tries the local service with a 0.75 second HTTP timeout. If it fails before returning audio, the bridge sends that phrase to ElevenLabs. This timeout is not an end-to-end latency guarantee.
 
-Ссылки: [Twilio WebSocket](https://www.twilio.com/docs/voice/media-streams/websocket-messages), [Twilio demo](https://github.com/twilio-samples/live-translation-openai-realtime-api), [Palabra](https://github.com/PalabraAI/twilio-demo), [Mimvox API](https://github.com/tarpetos/mimvox/blob/main/docs/protocol/09-http-api.md).
+### Mimvox
+
+Import a clear English recording of one speaker, set the language to `en` and put the voice ID in `PROFILE`. Enable the built-in API or close the GUI and run `mimvox-server.exe --bind 127.0.0.1:8765 --require-token`. Enter the token on the phone. Check `/health`, `/v1/audio/voices` and `/v1/models` with bearer authentication. Warm up the model before calling. Loading may return 503. `MODEL=omnivoice` selects OmniVoice explicitly.
+
+For a Python bridge on the same host, use `LOCAL_URL=http://127.0.0.1:8765`. For a remote GPU host use a private network and authenticated TLS. `host.docker.internal` refers to the Docker host, not a separate Windows machine. A loopback-only listener is not generally reachable from a Linux container. Mimvox returns each phrase after synthesizing it in full. See [test notes](CHECKS.md) for measured limitations.
+
+### XTTS-v2, F5-TTS and optional PolGen-RVC
+
+Run `backend/sample.py` in a separate GPU environment with compatible PyTorch, CUDA, FastAPI, Uvicorn, NumPy, SciPy, SoundFile and either `coqui-tts` or `f5-tts`. Install licensed weights first. Set `ENGINE=xtts` or `ENGINE=f5`, `SAMPLE=/absolute/path/reference.wav` and optionally `SAMPLE_TOKEN`. F5 also needs the exact transcript in `REFERENCE_TEXT`.
+
+```sh
+python -m uvicorn sample:app --app-dir backend --host 127.0.0.1 --port 8765 --no-access-log
+```
+
+The first request loads the model. Optional RVC post-processing requires a compatible `Bebra777228/PolGen-RVC` checkout on `PYTHONPATH`, its working directory, trusted weights and a trained `RVC_MODEL`. A WAV alone is not an RVC model.
+
+For Compose, provide your own `GPU_IMAGE`, NVIDIA Container Toolkit, a Compose version supporting `gpus`, `SAMPLE_PATH` on the host, `LOCAL_URL=http://sample:8765` and the engine variables above. Run `docker compose --profile gpu up -d --build`. Keep the network private. The GPU image is not included.
+
+## 3. Configure calling and install Android
+
+1. Create a dedicated Twilio subaccount. Use a voice-capable number or a verified caller ID. Enable only required destinations in Voice Geographic Permissions. Trial accounts may restrict recipients. Toll-free routing depends on origin, carrier and recipient. No incoming number webhook is needed.
+2. Obtain the Account SID and Auth Token from that same account, a Deepgram streaming key and an OpenAI key with access to `gpt-4o-mini`.
+3. Install JDK 17, Android SDK Platform 35, Build Tools 35.0.0 and Platform Tools. Set `ANDROID_HOME` or `sdk.dir` in `local.properties`. Run `./gradlew test lintDebug assembleDebug` from the root. On Windows use `gradlew.bat`.
+4. On the phone, tap **Settings → About phone → Build number** seven times, enable USB debugging in Developer options and authorize the computer. Check `adb devices -l`, then run `adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk`. Disable debugging afterwards. This is a debug-signed build, not a production distribution.
+5. Open **Relay Pixel → Settings**. Enter the bridge domain without a scheme, shared token, caller ID in E.164 format, provider keys and voice settings. Separate custom phrases with `|`. Tap **Save**.
+
+**Appearance:** In Settings, select **System**, **Light** or **Dark**. Choose **Default**, **English** or **Русский** for the interface. Both preferences persist independently of call translation. The adaptive launcher icon includes a monochrome layer for Android themed icons.
+
+## 4. Test a call
+
+Start with a number you control. The microphone starts off. Select **Voice** and enable translation, or use **Type to Speak** with RU or EN. Select **IVR** for the keypad. Re-enable the microphone after switching modes. Pair Bluetooth earbuds before choosing **Buds** or **Speaker**. Keep the app in the foreground: leaving it mutes the microphone, and destroying the activity ends the call.
+
+Check caller ID, busy and unanswered calls, both directions of speech, all twelve keypad buttons, headset switching, echo, interruptions, network loss and hangup from either end. Verify the final status in Twilio Call Logs. End any remaining active call in Twilio manually. The server sets a one-hour limit. Measure speech recognition, translation, time to first synthesized audio and audible playback separately, both cold and warm.
+
+## Privacy and storage
+
+Android Keystore protects the AES-GCM key for settings and local history. The trusted bridge receives decrypted provider credentials over TLS for the session. This is **not end-to-end encryption**. The bridge does not persist provider credentials, but needs its own shared access secret. Twilio, Deepgram and OpenAI process data even with local voice synthesis. Check provider retention policies and local engine logs. Avoid logging request bodies, full WebSocket paths or credentials.
+
+History contains finalized translated turns, not IVR audio. Optional summaries use the last 30,000 transcript characters. If enabled with consent, recordings are stored by Twilio and may include IVR audio.
+
+## References
+
+[Twilio WebSocket messages](https://www.twilio.com/docs/voice/media-streams/websocket-messages) · [Twilio translation sample](https://github.com/twilio-samples/live-translation-openai-realtime-api) · [Palabra demo](https://github.com/PalabraAI/twilio-demo) · [Mimvox API](https://github.com/tarpetos/mimvox/blob/main/docs/protocol/09-http-api.md)

@@ -38,7 +38,7 @@ class Sound(private val ctx:Context, val warn:(String)->Unit){
         val id=++capture
         if(!on)return
         thread {
-            if(ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){warn("Нет доступа к микрофону");return@thread}
+            if(ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){warn(ctx.getString(R.string.no_mic));return@thread}
             runCatching {
                 val rec=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,maxOf(3200,AudioRecord.getMinBufferSize(16000,16,2)))
@@ -52,7 +52,7 @@ class Sound(private val ctx:Context, val warn:(String)->Unit){
                         if(active && id==capture)send(b)
                     }
                 } finally {aec?.release();rec.release()}
-            }.onFailure {if(active && id==capture)warn("Микрофон недоступен")}
+            }.onFailure {if(active && id==capture)warn(ctx.getString(R.string.mic_error))}
         }
     }
     fun stop(){

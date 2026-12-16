@@ -1,0 +1,57 @@
+<resources>
+    <string name="host">Bridge domain without https://</string>
+    <string name="token">Relay token</string>
+    <string name="local_token">Mimvox token (optional)</string>
+    <string name="presets">Custom phrases separated by |</string>
+    <string name="mic_off">Microphone is off</string>
+    <string name="no_mic">Microphone permission denied</string>
+    <string name="mic_error">Microphone unavailable</string>
+    <string name="invalid">Check the number and settings</string>
+    <string name="address">Invalid address</string>
+    <string name="summary">Summary</string>
+    <string name="lost">Connection lost. Check the call in Twilio</string>
+    <string name="live">On call</string>
+    <string name="ending">Ending</string>
+    <string name="connecting">Connecting</string>
+    <string name="hangup">End call</string>
+    <string name="dial">Dial</string>
+    <string name="settings">Settings</string>
+    <string name="history">History</string>
+    <string name="privacy">Use a trusted server. It receives your keys for the call. Auto sends text to ElevenLabs if local speech synthesis fails.</string>
+    <string name="save">Save</string>
+    <string name="clear">Clear history</string>
+    <string name="empty">No calls yet</string>
+    <string name="number">Phone number (+1…)</string>
+    <string name="record">Record in Twilio with everyone’s consent</string>
+    <string name="ai">Summarize with OpenAI</string>
+    <string name="warning">Charges apply. Tell the other person about translation and voice synthesis. Not for emergencies or voice authentication.</string>
+    <string name="call">Call with captions</string>
+    <string name="captions">Captions</string>
+    <string name="voice">Voice</string>
+    <string name="hide">Hide</string>
+    <string name="route_error">Audio output unavailable</string>
+    <string name="speaker">Speaker</string>
+    <string name="speak">Speak</string>
+    <string name="type_hint">Type to Speak</string>
+    <string name="direct_on">Enable direct microphone</string>
+    <string name="direct_off">Mute direct microphone</string>
+    <string name="translate_on">Enable voice translation</string>
+    <string name="translate_off">Mute voice translation</string>
+    <string name="theme">Theme</string>
+    <string name="system">System</string>
+    <string name="light">Light</string>
+    <string name="dark">Dark</string>
+    <string name="language">App language</string>
+    <string name="default_lang">Default</string>
+    <string name="provider">Voice synthesis</string>
+    <string name="local_voice">Local</string>
+    <string name="auto_voice">Auto</string>
+    <string name="cloud_voice">Cloud</string>
+    <string name="me">Me</string>
+    <string name="remote">Caller</string>
+    <string name="hangup_error">Check that the call ended in Twilio</string>
+    <string name="translation_error">[Translation unavailable]</string>
+    <string name="tts_error">Speech or translation</string>
+    <string name="english" translatable="false">English</string>
+    <string name="russian" translatable="false">Русский</string>
+</resources>
