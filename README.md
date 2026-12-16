@@ -6,9 +6,11 @@
 
 Relay Pixel translates phone conversations between English and Russian. You hear the original English audio and read Russian captions. Speak Russian or type a reply, and the person on the other end hears synthesized English in your voice. They answer a normal phone call and do not need an app.
 
-**Test build for Android 14 and later.** You need a self-hosted bridge and paid provider accounts. Installing the APK alone does not enable calling. The app uses Twilio rather than injecting audio into a SIM call. No root access is required.
+**Test build for Android 14 and later.** You need a self-hosted bridge and paid provider accounts. Installing the APK alone does not enable calling. The Twilio path uses Twilio rather than injecting audio into a SIM call; the experimental SIM path uses Shizuku to attach to the current carrier call. No root access is required.
 
 > Tell the other person about translation, voice synthesis and cloud processing. Get consent before recording. Do not use the app for emergency calls, voice authentication or sensitive conversations. Live telephone routing and translation latency have not been verified.
+>
+> **Not for covert recording.** Automatic SIM mode starts translation as soon as Android enters in-call audio mode, without a separate confirmation in the app. Call recording and audio processing may require consent from every participant. Follow your local law and tell everyone on the call; do not use the app where you are not legally allowed to do so.
 
 ## Current SIM call (experimental)
 
@@ -130,3 +132,7 @@ History contains finalized translated turns, not IVR audio. Optional summaries u
 ## References
 
 [Twilio WebSocket messages](https://www.twilio.com/docs/voice/media-streams/websocket-messages) · [Twilio translation sample](https://github.com/twilio-samples/live-translation-openai-realtime-api) · [Palabra demo](https://github.com/PalabraAI/twilio-demo) · [Mimvox API](https://github.com/tarpetos/mimvox/blob/main/docs/protocol/09-http-api.md)
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
