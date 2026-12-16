@@ -1,10 +1,10 @@
-<img src="docs/relay-pixel.svg" alt="Relay Pixel" width="88" height="88">
+<img src="docs/phone-call-translator.svg" alt="Phone Call Translator" width="88" height="88">
 
-# Relay Pixel
+# Phone Call Translator
 
 **English** · [Русский](README.ru.md)
 
-Relay Pixel translates phone conversations between English and Russian. You hear the original English audio and read Russian captions. Speak Russian or type a reply, and the person on the other end hears synthesized English in your voice. They answer a normal phone call and do not need an app.
+Phone Call Translator translates phone conversations between English and Russian. You hear the original English audio and read Russian captions. Speak Russian or type a reply, and the person on the other end hears synthesized English in your voice. They answer a normal phone call and do not need an app.
 
 **Test build for Android 14 and later.** You need a self-hosted bridge and paid provider accounts. Installing the APK alone does not enable calling. The Twilio path uses Twilio rather than injecting audio into a SIM call; the experimental SIM path uses Shizuku to attach to the current carrier call. No root access is required.
 
@@ -20,7 +20,7 @@ The SIM tab attaches to an existing carrier call, not a VoIP call. This path doe
 2. Open SIM, authorize Shizuku, microphone and notifications. Allow display over other apps for the floating pause button. Granted permissions are checked and disabled. Tap **Run SIM diagnostics**. This check does not access call audio.
 3. Choose language directions under **My voice** and **Other caller**. Defaults are Russian → English for your voice and English → Russian for the other caller. **Translate my voice** is enabled by default, so the other person may hear both your original voice and the synthesis. Use captions with typed replies if you prefer to keep your microphone off. Start translation. Audio goes to the bridge and providers. No local SIM history or recording. Use the phone dialer for DTMF.
 4. Enable **Start automatically on a call** in the SIM tab to keep a foreground service waiting. The service opens audio only when Android enters in-call audio mode and returns to waiting when the call ends. **Stop translation** turns automatic mode off and closes the service. The service must remain running: Android may kill it or the app process. The notification shows whether it is waiting or translating.
-5. During a call, drag the round app button to reposition it; its position is saved. It is teal while translation is active and gray while inactive. Tap to disable or enable translation for that call. The button appears only during a call, not while waiting. Disabling closes the audio session and WebSocket; tapping again retries. Use the notification to reopen Relay Pixel or stop translation. Stop before switching, holding or merging calls: Android audio mode does not identify individual calls. Exiting in-call audio mode stops translation. Unsupported audio routing can result in silence. Verify the other end on a controlled call, not with a bank.
+5. During a call, drag the round app button to reposition it; its position is saved. It is teal while translation is active and gray while inactive. Tap to disable or enable translation for that call. The button appears only during a call, not while waiting. Disabling closes the audio session and WebSocket; tapping again retries. Use the notification to reopen Phone Call Translator or stop translation. Stop before switching, holding or merging calls: Android audio mode does not identify individual calls. Exiting in-call audio mode stops translation. Unsupported audio routing can result in silence. Verify the other end on a controlled call, not with a bank.
 
 ## How calls work
 
@@ -113,7 +113,7 @@ For Compose, provide your own `GPU_IMAGE`, NVIDIA Container Toolkit, a Compose v
 2. Obtain the Account SID and Auth Token from that same account, a Deepgram streaming key and an OpenAI key with access to `gpt-4o-mini`.
 3. Install JDK 17, Android SDK Platform 35, Build Tools 35.0.0 and Platform Tools. Set `ANDROID_HOME` or `sdk.dir` in `local.properties`. Run `./gradlew test lintDebug assembleDebug` from the root. On Windows use `gradlew.bat`.
 4. On the phone, tap **Settings → About phone → Build number** seven times, enable USB debugging in Developer options and authorize the computer. Check `adb devices -l`, then run `adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk`. Disable debugging afterwards. This is a debug-signed build, not a production distribution.
-5. Open **Relay Pixel → Settings**. Enter the bridge domain without a scheme, shared token, caller ID in E.164 format, provider keys and voice settings. Separate custom phrases with `|`. Tap **Save**.
+5. Open **Phone Call Translator → Settings**. Enter the bridge domain without a scheme, shared token, caller ID in E.164 format, provider keys and voice settings. Separate custom phrases with `|`. Tap **Save**.
 
 **Appearance:** In Settings, select **System**, **Light** or **Dark**. Choose **Default**, **English** or **Русский** for the interface. Both preferences persist independently of call translation. The adaptive launcher icon includes a monochrome layer for Android themed icons.
 

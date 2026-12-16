@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name" translatable="false">Phone Call Translator</string>
     <string name="host">Bridge domain without https://</string>
     <string name="token">Relay token</string>
     <string name="local_token">Mimvox token (optional)</string>
@@ -60,10 +61,10 @@
     <string name="sim_probe">Check Shizuku</string>
     <string name="sim_overlay">Floating button permission</string>
     <string name="sim_permissions">Microphone and notifications</string>
-    <string name="sim_missing">Start Shizuku and grant access to Relay Pixel</string>
+    <string name="sim_missing">Start Shizuku and grant access to Phone Call Translator</string>
     <string name="sim_inactive">No active SIM call. No audio opened.</string>
     <string name="sim_fail">SIM translation unavailable</string>
-    <string name="sim_end">Translation stopped. Relay Pixel does not hang up your call.</string>
+    <string name="sim_end">Translation stopped. Phone Call Translator does not hang up your call.</string>
     <string name="sim_start">Start translation</string>
     <string name="sim_stop">Stop translation</string>
     <string name="sim_pause">Pause translation</string>

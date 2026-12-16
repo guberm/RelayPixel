@@ -82,7 +82,7 @@ class SimService:Service(),ServiceConnection {
         val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),flags)
         val end=PendingIntent.getService(this,1,Intent(this,SimService::class.java).setAction("stop"),flags)
         return Notification.Builder(this,"sim").setSmallIcon(R.drawable.relay_mark)
-            .setContentTitle("Relay Pixel · SIM").setContentText(SimUi.status).setContentIntent(open)
+            .setContentTitle(getString(R.string.app_name)+" · SIM").setContentText(SimUi.status).setContentIntent(open)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true)
             .addAction(Notification.Action.Builder(null,getString(R.string.sim_stop),end).build()).build()
@@ -201,7 +201,7 @@ class SimService:Service(),ServiceConnection {
         otherLang=intent.getStringExtra("other_lang") ?: "en"
         auto=intent.getBooleanExtra("auto",false)
         SimUi.auto=auto
-        nm.createNotificationChannel(NotificationChannel("sim","Relay Pixel SIM",NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("sim",getString(R.string.app_name)+" SIM",NotificationManager.IMPORTANCE_LOW))
         SimUi.status=getString(if(auto)R.string.sim_waiting else R.string.connecting)
         try {
             startForeground(42,notification())

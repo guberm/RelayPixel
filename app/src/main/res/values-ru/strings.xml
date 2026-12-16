@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name" translatable="false">Phone Call Translator</string>
     <string name="host">Домен моста без https://</string>
     <string name="token">Токен Relay</string>
     <string name="local_token">Токен Mimvox (если нужен)</string>
@@ -58,10 +59,10 @@
     <string name="sim_probe">Проверить Shizuku</string>
     <string name="sim_overlay">Доступ к плавающей кнопке</string>
     <string name="sim_permissions">Микрофон и уведомления</string>
-    <string name="sim_missing">Запусти Shizuku и разреши доступ Relay Pixel</string>
+    <string name="sim_missing">Запусти Shizuku и разреши доступ Phone Call Translator</string>
     <string name="sim_inactive">Нет активного SIM-звонка. Захват звука выключен.</string>
     <string name="sim_fail">Перевод SIM недоступен</string>
-    <string name="sim_end">Перевод остановлен. Relay Pixel не завершает звонок.</string>
+    <string name="sim_end">Перевод остановлен. Phone Call Translator не завершает звонок.</string>
     <string name="sim_start">Начать перевод</string>
     <string name="sim_stop">Остановить перевод</string>
     <string name="sim_pause">Пауза</string>

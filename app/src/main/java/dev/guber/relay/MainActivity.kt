@@ -317,7 +317,7 @@ class MainActivity:ComponentActivity(){
         val idle=state=="ended"
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                Text(if(idle)"Relay Pixel" else when(state){"live"->stringResource(R.string.live);"ending"->stringResource(R.string.ending);else->stringResource(R.string.connecting)},style=MaterialTheme.typography.headlineSmall)
+                Text(if(idle)stringResource(R.string.app_name) else when(state){"live"->stringResource(R.string.live);"ending"->stringResource(R.string.ending);else->stringResource(R.string.connecting)},style=MaterialTheme.typography.headlineSmall)
                 if(!idle)Button(onClick={if(state=="connecting"){socket?.cancel();finishCall()}else{enabled=false;updateMic();state="ending";send("end",true)}},colors=ButtonDefaults.buttonColors(containerColor=Color(0xffb52c40),contentColor=Color.White)){Text(stringResource(R.string.hangup))}
             }
             if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
